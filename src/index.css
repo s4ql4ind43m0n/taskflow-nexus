@@ -1,0 +1,197 @@
+@import url("https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: #050711;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    linear-gradient(135deg, rgba(56, 189, 248, 0.12), transparent 28%),
+    linear-gradient(225deg, rgba(139, 92, 246, 0.12), transparent 30%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.028) 0,
+      rgba(255, 255, 255, 0.028) 1px,
+      transparent 1px,
+      transparent 78px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.022) 0,
+      rgba(255, 255, 255, 0.022) 1px,
+      transparent 1px,
+      transparent 78px
+    ),
+    #050711;
+  font-family: "Space Grotesk", sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+option {
+  background: #080b18;
+  color: #f8fafc;
+}
+
+@layer components {
+  .app-root {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .app-root::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.025) 50%, transparent 50%),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.05), rgba(139, 92, 246, 0.04));
+    background-size: 100% 4px, 100% 100%;
+    mix-blend-mode: screen;
+    opacity: 0.35;
+  }
+
+  .sidebar-panel {
+    @apply system-panel flex flex-col gap-3 p-3 lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)];
+  }
+
+  .nav-item {
+    @apply flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-3 text-slate-300 transition duration-200 hover:border-ether/30 hover:bg-ether/10 hover:text-white;
+  }
+
+  .nav-item-active {
+    @apply border-ether/45 bg-gradient-to-r from-ether/20 to-rune/10 text-white shadow-neon;
+  }
+
+  .system-panel {
+    @apply relative overflow-hidden rounded-lg border border-white/10 bg-panel/70 shadow-insetGlow backdrop-blur-xl;
+  }
+
+  .system-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.12) 42%,
+      transparent 66%
+    );
+    transform: translateX(-100%);
+    transition: opacity 180ms ease;
+  }
+
+  .system-panel:hover::before {
+    opacity: 1;
+    animation: shimmer 1.8s linear;
+  }
+
+  .page-space {
+    @apply grid gap-5 animate-float-in;
+  }
+
+  .hero-panel {
+    @apply relative overflow-hidden rounded-lg border border-ether/20 bg-gradient-to-br from-ether/15 via-panel/80 to-rune/20 p-6 shadow-neon md:p-8;
+  }
+
+  .hero-panel::after {
+    content: "";
+    position: absolute;
+    inset: auto 20px 18px auto;
+    width: min(42vw, 360px);
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.85));
+  }
+
+  .section-heading {
+    @apply flex flex-col gap-4 rounded-lg border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between;
+  }
+
+  .rank-pill {
+    @apply inline-flex items-center justify-center rounded-md border border-relic/35 bg-relic/10 px-3 py-2 text-sm font-semibold text-relic shadow-[0_0_22px_rgba(245,158,11,0.14)];
+  }
+
+  .status-badge {
+    @apply inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-semibold;
+  }
+
+  .label-block {
+    @apply block text-sm font-medium text-slate-300;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-white/10 bg-abyss/70 px-3 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-ether/70 focus:ring-2 focus:ring-ether/20;
+  }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition duration-200;
+  }
+
+  .btn-primary {
+    @apply border-ether/40 bg-ether/15 text-ether shadow-neon hover:-translate-y-0.5 hover:bg-ether/20;
+  }
+
+  .btn-secondary {
+    @apply border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white;
+  }
+
+  .btn-danger {
+    @apply border-danger/35 bg-danger/10 text-danger hover:-translate-y-0.5 hover:bg-danger/15;
+  }
+
+  .icon-button {
+    @apply inline-grid h-10 w-10 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-ether/35 hover:bg-ether/10 hover:text-ether;
+  }
+
+  .empty-state {
+    @apply grid place-items-center gap-3 rounded-lg border border-dashed border-white/15 bg-white/[0.03] p-8 text-center text-sm text-slate-400;
+  }
+
+  .skeleton-line {
+    @apply relative overflow-hidden rounded-full bg-white/10;
+  }
+
+  .skeleton-line::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+    animation: shimmer 1.5s linear infinite;
+  }
+}
