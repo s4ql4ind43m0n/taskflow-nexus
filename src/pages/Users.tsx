@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { api, getApiErrorMessage } from "../api/client";
 import { Modal } from "../components/Modal";
-import type { Notify, User } from "../types";
+import type { Notify, Role, User } from "../types";
 
 type UsersProps = {
   onNotify: (toast: Notify) => void;
@@ -14,9 +14,11 @@ export function Users({ onNotify }: UsersProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{ name: string; email: string; password: string; role: Role }>({
     name: "",
     email: "",
+    password: "",
+    role: "member",
   });
 
   async function loadUsers() {
@@ -46,8 +48,10 @@ export function Users({ onNotify }: UsersProps) {
       await api.createUser({
         name: form.name.trim(),
         email: form.email.trim(),
+        password: form.password,
+        role: form.role,
       });
-      setForm({ name: "", email: "" });
+      setForm({ name: "", email: "", password: "", role: "member" });
       await loadUsers();
       onNotify({
         kind: "success",
@@ -124,7 +128,7 @@ export function Users({ onNotify }: UsersProps) {
                 onChange={(event) =>
                   setForm((current) => ({ ...current, name: event.target.value }))
                 }
-                placeholder="Maryam Khan"
+                placeholder="Jordan Lee"
                 required
               />
             </label>
@@ -137,9 +141,37 @@ export function Users({ onNotify }: UsersProps) {
                 onChange={(event) =>
                   setForm((current) => ({ ...current, email: event.target.value }))
                 }
-                placeholder="maryam@example.com"
+                placeholder="jordan@example.com"
                 required
               />
+            </label>
+            <label className="label-block">
+              Initial password
+              <input
+                className="field mt-2"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={form.password}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, password: event.target.value }))
+                }
+                placeholder="At least 8 characters"
+                required
+              />
+            </label>
+            <label className="label-block">
+              Role
+              <select
+                className="field mt-2"
+                value={form.role}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, role: event.target.value as Role }))
+                }
+              >
+                <option value="member">Member: own projects and tasks</option>
+                <option value="admin">Admin: everything, including users</option>
+              </select>
             </label>
             <button className="btn-primary" type="submit" disabled={saving}>
               <UserPlus className="h-4 w-4" />
@@ -166,8 +198,17 @@ export function Users({ onNotify }: UsersProps) {
               <article key={user.id} className="system-panel p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <h3 className="font-display text-2xl font-bold text-white">
+                    <h3 className="flex flex-wrap items-center gap-3 font-display text-2xl font-bold text-white">
                       {user.name}
+                      <span
+                        className={`status-badge font-body ${
+                          user.role === "admin"
+                            ? "border-relic/40 bg-relic/10 text-relic"
+                            : "border-ether/40 bg-ether/10 text-ether"
+                        }`}
+                      >
+                        {user.role}
+                      </span>
                     </h3>
                     <p className="mt-2 flex items-center gap-2 text-sm text-slate-400">
                       <Mail className="h-4 w-4 text-ether" />
