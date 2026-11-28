@@ -10,6 +10,7 @@ A full-stack task and project manager: a **FastAPI** REST API over **SQLAlchemy 
 
 - [Overview](#overview)
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [Data model](#data-model)
 - [API reference](#api-reference)
@@ -42,7 +43,23 @@ TaskFlow Nexus models a simple ownership chain: a **user** owns **projects**, an
 - Users page: create, list and delete users.
 - Projects page: create a project for a user, list, filter by user and delete.
 - Tasks page: create a task in a project, filter by status and priority, change status and priority inline, and soft-delete.
-- Loading and empty states, success and error toasts, confirmation modals before deletes, and a responsive sidebar.
+- Loading and empty states, success and error toasts, and confirmation modals before deletes. On narrow screens the sidebar stacks above the content.
+
+## Screenshots
+
+Captured from a local run with the fictional demo data in [`scripts/seed_demo_data.py`](scripts/seed_demo_data.py) (4 users, 5 projects, 17 tasks).
+
+**Dashboard:** totals, completion rate, tasks per status and the high-priority list.
+
+![TaskFlow dashboard: 4 users, 5 projects, 17 tasks, 29% completion, status bars for TODO, IN PROGRESS and DONE, and five high-priority tasks](docs/screenshots/dashboard.png)
+
+**Tasks:** create form, status and priority filters, and inline status and priority changes.
+
+![TaskFlow tasks page: create-task form on the left, status and priority filters at the top, and task cards with status and priority selectors](docs/screenshots/tasks.png)
+
+**Projects:** create form, filter by user, and delete with confirmation.
+
+![TaskFlow projects page: create-project form, filter by user, and five project cards with their assigned users](docs/screenshots/projects.png)
 
 ## Architecture
 
@@ -190,7 +207,15 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. The dashboard expects the API on port 8000 unless `VITE_API_BASE_URL` says otherwise.
+Open `http://127.0.0.1:5173`. The dashboard expects the API on port 8000 unless `VITE_API_BASE_URL` says otherwise; the header shows the URL in use.
+
+**3. Demo data** (optional, against an empty database)
+
+```bash
+python scripts/seed_demo_data.py            # or --api http://127.0.0.1:8010
+```
+
+It creates 4 fictional users, 5 projects and 17 tasks through the API, using only the Python standard library.
 
 ## Configuration
 
@@ -237,6 +262,8 @@ src/
   components/        Sidebar, StatCard, TaskCard, Modal, Toast
   types/index.ts     TypeScript types mirroring the API schemas
 tests/               pytest suite and fixtures
+scripts/             seed_demo_data.py (fictional demo data through the API)
+docs/screenshots/    README screenshots
 .github/workflows/   CI
 ```
 
@@ -272,9 +299,10 @@ tests/               pytest suite and fixtures
 - [ ] Authentication (token-based) and per-user data access
 - [ ] Email format validation, a real date type for `due_date`, and `updated_at` timestamps
 - [ ] Edit screens and paging controls in the dashboard; component tests with Vitest
-- [ ] Screenshots of the dashboard in this README
+- [x] Screenshots of the dashboard in this README (November 2026)
 
 ## Changelog
 
+- **November 2026** · Added screenshots, a demo-data seed script, and the header now shows the configured API URL instead of a fixed `http://127.0.0.1:8000`.
 - **November 2026** · Added the pytest suite, GitHub Actions CI, the `DATABASE_URL` setting with `.env.example`, and this README (replacing the earlier README and `PROJECT_OVERVIEW.md`).
 - **July 2026** · Initial API and dashboard.
