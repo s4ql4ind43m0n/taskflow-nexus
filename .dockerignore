@@ -6,7 +6,6 @@ dist
 src
 docs
 tests
-scripts
 *.db
 .env
 .env.*

@@ -15,6 +15,8 @@ RUN pip install -r requirements.txt
 COPY alembic.ini .
 COPY migrations ./migrations
 COPY app ./app
+# Demo data generator and admin bootstrap, run with `docker compose exec api python scripts/...`.
+COPY scripts ./scripts
 
 RUN useradd --create-home --uid 10001 taskflow
 USER taskflow

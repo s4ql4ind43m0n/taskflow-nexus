@@ -23,7 +23,7 @@ const priorityClass: Record<TaskPriority, string> = {
   HIGH: "border-danger/40 bg-danger/10 text-danger",
 };
 
-export function formatStatus(status: TaskStatus) {
+export function formatStatus(status: TaskStatus | string) {
   return status.replace("_", " ");
 }
 

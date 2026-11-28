@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from tests.conftest import MEMBER_PASSWORD as PASSWORD
+
 
 def test_create_project_for_existing_user(client: TestClient, user: dict) -> None:
     response = client.post("/projects", json={"title": "Data model", "user_id": user["id"]})
@@ -29,7 +31,7 @@ def test_create_project_validates_input(client: TestClient, user: dict) -> None:
 
 
 def test_list_projects_filters_by_user(client: TestClient, user: dict) -> None:
-    other = client.post("/users", json={"name": "Other", "email": "other@example.com"}).json()
+    other = client.post("/users", json={"name": "Other", "email": "other@example.com", "password": PASSWORD}).json()
     client.post("/projects", json={"title": "Mine 1", "user_id": user["id"]})
     client.post("/projects", json={"title": "Mine 2", "user_id": user["id"]})
     client.post("/projects", json={"title": "Theirs", "user_id": other["id"]})
@@ -57,7 +59,7 @@ def test_update_project_fields(client: TestClient, project: dict) -> None:
 
 
 def test_reassign_project_to_another_user(client: TestClient, project: dict) -> None:
-    other = client.post("/users", json={"name": "Other", "email": "other@example.com"}).json()
+    other = client.post("/users", json={"name": "Other", "email": "other@example.com", "password": PASSWORD}).json()
     response = client.put(f"/projects/{project['id']}", json={"user_id": other["id"]})
     assert response.status_code == 200
     assert response.json()["user_id"] == other["id"]

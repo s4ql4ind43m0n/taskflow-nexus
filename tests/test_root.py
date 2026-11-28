@@ -19,9 +19,24 @@ def test_openapi_lists_all_resource_routes(client: TestClient) -> None:
         "/tasks/{task_id}",
         "/tasks/{task_id}/status",
         "/tasks/{task_id}/priority",
+        "/tasks/{task_id}/events",
+        "/auth/login",
+        "/auth/me",
+        "/auth/register",
+        "/reports/admin/summary",
+        "/reports/admin/trend",
+        "/reports/admin/workload",
+        "/reports/admin/projects",
+        "/reports/admin/status-distribution",
+        "/reports/admin/overdue",
+        "/reports/me/summary",
+        "/reports/me/breakdown",
+        "/reports/me/trend",
+        "/reports/me/upcoming",
+        "/reports/me/overdue",
     }
     operations = sum(len(methods) for path, methods in paths.items() if path != "/")
-    assert operations == 17
+    assert operations == 32
 
 
 def test_cors_allows_the_vite_dev_origin(client: TestClient) -> None:
