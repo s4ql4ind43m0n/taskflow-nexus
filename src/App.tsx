@@ -1,6 +1,7 @@
 import { Activity, RadioTower } from "lucide-react";
 import { useState } from "react";
 
+import { API_BASE_URL } from "./api/client";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import { Dashboard } from "./pages/Dashboard";
@@ -51,7 +52,7 @@ export default function App() {
               <div className="min-w-0">
                 <p className="text-xs uppercase text-slate-400">API link</p>
                 <p className="truncate text-sm text-slate-200">
-                  http://127.0.0.1:8000
+                  {API_BASE_URL}
                 </p>
               </div>
             </div>
