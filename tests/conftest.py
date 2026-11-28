@@ -12,13 +12,18 @@ Two database modes:
 
 In both modes the `get_db` dependency is overridden, so the tests never touch
 the database the API would use (DATABASE_URL / taskflow.db).
+
+Authentication: `client` is signed in as an admin (created directly in the
+database); `anon_client` sends no token; `make_member` creates a member
+through the API and returns a client signed in as that member.
 """
 
 import os
 
 os.environ["DATABASE_URL"] = "sqlite://"
+os.environ.setdefault("JWT_SECRET", "test-suite-secret-not-for-production-use-0123456789")
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -29,8 +34,14 @@ from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import models
 from app.database import Base, get_db
 from app.main import app
+from app.security import hash_password
+
+ADMIN_EMAIL = "admin@example.com"
+ADMIN_PASSWORD = "admin-test-password"
+MEMBER_PASSWORD = "member-test-password"
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -72,7 +83,7 @@ def db_session(postgres_engine: Engine | None) -> Iterator[Session]:
         finally:
             session.close()
             with postgres_engine.begin() as connection:
-                connection.execute(text("TRUNCATE tasks, projects, users RESTART IDENTITY CASCADE"))
+                connection.execute(text("TRUNCATE task_events, tasks, projects, users RESTART IDENTITY CASCADE"))
         return
 
     # StaticPool keeps a single connection, so every session in the test sees
@@ -93,8 +104,25 @@ def db_session(postgres_engine: Engine | None) -> Iterator[Session]:
         engine.dispose()
 
 
+def login(client: TestClient, email: str, password: str) -> dict[str, str]:
+    response = client.post("/auth/login", data={"username": email, "password": password})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
 @pytest.fixture()
-def client(db_session: Session) -> Iterator[TestClient]:
+def admin_user(db_session: Session) -> models.User:
+    user = models.User(
+        name="Ada Admin", email=ADMIN_EMAIL, role="admin", password_hash=hash_password(ADMIN_PASSWORD)
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+@pytest.fixture()
+def anon_client(db_session: Session) -> Iterator[TestClient]:
     def override_get_db() -> Iterator[Session]:
         yield db_session
 
@@ -105,8 +133,38 @@ def client(db_session: Session) -> Iterator[TestClient]:
 
 
 @pytest.fixture()
+def client(anon_client: TestClient, admin_user: models.User) -> TestClient:
+    """A client signed in as the admin."""
+    anon_client.headers.update(login(anon_client, ADMIN_EMAIL, ADMIN_PASSWORD))
+    return anon_client
+
+
+@pytest.fixture()
+def make_member(client: TestClient) -> Iterator[Callable[..., tuple[dict, TestClient]]]:
+    """Create a member through the admin API; return (user, client signed in as them)."""
+    clients: list[TestClient] = []
+
+    def factory(name: str = "Mia Member", email: str = "mia@example.com") -> tuple[dict, TestClient]:
+        response = client.post(
+            "/users", json={"name": name, "email": email, "password": MEMBER_PASSWORD}
+        )
+        assert response.status_code == 201, response.text
+        member_client = TestClient(app)
+        member_client.headers.update(login(member_client, email, MEMBER_PASSWORD))
+        clients.append(member_client)
+        return response.json(), member_client
+
+    yield factory
+    for member_client in clients:
+        member_client.close()
+
+
+@pytest.fixture()
 def user(client: TestClient) -> dict:
-    response = client.post("/users", json={"name": "Ada Lovelace", "email": "ada@example.com"})
+    response = client.post(
+        "/users",
+        json={"name": "Ada Lovelace", "email": "ada@example.com", "password": MEMBER_PASSWORD},
+    )
     assert response.status_code == 201
     return response.json()
 
