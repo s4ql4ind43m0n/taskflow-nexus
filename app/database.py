@@ -1,12 +1,19 @@
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-DATABASE_URL = "sqlite:///./taskflow.db"
+# Read the connection string from the environment so tests, CI and local runs
+# can point at different databases. The default keeps the original behaviour:
+# a SQLite file named taskflow.db in the working directory.
+DEFAULT_DATABASE_URL = "sqlite:///./taskflow.db"
+DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
-)
+# SQLite connections are bound to the thread that opened them unless this flag
+# is off; FastAPI serves sync endpoints from a thread pool, so it is needed.
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+
+engine = create_engine(DATABASE_URL, connect_args=connect_args)
 
 SessionLocal = sessionmaker(
     autocommit=False,
