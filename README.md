@@ -47,28 +47,21 @@ TaskFlow Nexus models a simple ownership chain: a **user** owns **projects**, an
 ## Architecture
 
 ```mermaid
-flowchart LR
-    subgraph Browser["Browser · React 19 + TypeScript (Vite, Tailwind)"]
-        Pages["Pages<br/>Dashboard · Users · Projects · Tasks"]
-        Client["Axios client<br/>src/api/client.ts"]
-        Pages --> Client
+flowchart TB
+    subgraph Browser["Browser · React 19 + TypeScript, Vite, Tailwind"]
+        Pages["Pages: Dashboard · Users · Projects · Tasks"] --> Client["Axios client · src/api/client.ts"]
     end
 
     subgraph API["FastAPI application · app/main.py"]
-        CORS["CORS middleware<br/>localhost:5173 / 5174"]
-        Routers["Routers<br/>users.py · projects.py · tasks.py"]
-        Schemas["Pydantic v2 schemas<br/>app/schemas.py"]
-        CRUD["Service layer<br/>app/crud.py"]
-        Models["SQLAlchemy 2 models<br/>app/models.py"]
-        CORS --> Routers
-        Routers -- "validate in / serialise out" --> Schemas
-        Routers -- "Depends(get_db)" --> CRUD
-        CRUD --> Models
+        CORS["CORS middleware · Vite dev origins"] --> Routers["Routers · users.py · projects.py · tasks.py"]
+        Routers -- "validate in, serialise out" --> Schemas["Pydantic v2 schemas · schemas.py"]
+        Routers -- "Depends(get_db)" --> CRUD["Service layer · crud.py"]
+        CRUD --> Models["SQLAlchemy 2 models · models.py"]
     end
 
-    DB[("SQLite<br/>DATABASE_URL<br/>default ./taskflow.db")]
+    DB[("SQLite · DATABASE_URL · default ./taskflow.db")]
 
-    Client -- "JSON over HTTP<br/>VITE_API_BASE_URL" --> CORS
+    Client -- "JSON over HTTP · VITE_API_BASE_URL" --> CORS
     Models --> DB
 ```
 
