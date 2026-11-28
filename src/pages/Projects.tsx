@@ -2,6 +2,7 @@ import { FolderPlus, Filter, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 
 import { api, getApiErrorMessage } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
 import { Modal } from "../components/Modal";
 import type { Notify, Project, User } from "../types";
 
@@ -10,6 +11,8 @@ type ProjectsProps = {
 };
 
 export function Projects({ onNotify }: ProjectsProps) {
+  const { user: me } = useAuth();
+  const isAdmin = me?.role === "admin";
   const [projects, setProjects] = useState<Project[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [filterUserId, setFilterUserId] = useState("");
@@ -25,15 +28,16 @@ export function Projects({ onNotify }: ProjectsProps) {
   async function loadProjects(userId = filterUserId) {
     setLoading(true);
     try {
+      // Only admins can list users; members own every project they can see.
       const [projectResponse, userResponse] = await Promise.all([
         api.getProjects({
           limit: 100,
           user_id: userId ? Number(userId) : undefined,
         }),
-        api.getUsers({ limit: 100 }),
+        isAdmin ? api.getUsers({ limit: 100 }) : Promise.resolve(null),
       ]);
       setProjects(projectResponse.items);
-      setUsers(userResponse.items);
+      setUsers(userResponse ? userResponse.items : me ? [me] : []);
     } catch (error) {
       onNotify({
         kind: "error",
@@ -61,7 +65,7 @@ export function Projects({ onNotify }: ProjectsProps) {
       await api.createProject({
         title: form.title.trim(),
         description: form.description.trim() || null,
-        user_id: Number(form.user_id),
+        user_id: isAdmin && form.user_id ? Number(form.user_id) : undefined,
       });
       setForm({ title: "", description: "", user_id: "" });
       await loadProjects();
@@ -119,6 +123,7 @@ export function Projects({ onNotify }: ProjectsProps) {
             Projects
           </h1>
         </div>
+        {isAdmin ? (
         <label className="label-block w-full sm:w-72">
           <span className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-ether" />
@@ -137,6 +142,9 @@ export function Projects({ onNotify }: ProjectsProps) {
             ))}
           </select>
         </label>
+        ) : (
+          <span className="rank-pill">{projects.length} owned by you</span>
+        )}
       </header>
 
       <div className="grid gap-5 xl:grid-cols-[380px_1fr]">
@@ -180,8 +188,9 @@ export function Projects({ onNotify }: ProjectsProps) {
                 placeholder="Brief the quest line..."
               />
             </label>
+            {isAdmin ? (
             <label className="label-block">
-              Assigned user
+              Owner
               <select
                 className="field mt-2"
                 value={form.user_id}
@@ -202,10 +211,11 @@ export function Projects({ onNotify }: ProjectsProps) {
                 ))}
               </select>
             </label>
+            ) : null}
             <button
               className="btn-primary"
               type="submit"
-              disabled={saving || users.length === 0}
+              disabled={saving}
             >
               <FolderPlus className="h-4 w-4" />
               {saving ? "Creating..." : "Create project"}
@@ -239,7 +249,7 @@ export function Projects({ onNotify }: ProjectsProps) {
                       {project.description || "No project briefing yet."}
                     </p>
                     <p className="mt-4 text-sm text-ether">
-                      Assigned to {userName(project.user_id)}
+                      Owned by {userName(project.user_id)}
                     </p>
                   </div>
                   <button

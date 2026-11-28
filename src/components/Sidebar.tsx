@@ -2,50 +2,42 @@ import {
   Gauge,
   KanbanSquare,
   LayoutDashboard,
+  LogOut,
   ScrollText,
+  UserRound,
   Users,
 } from "lucide-react";
 
-import type { PageKey } from "../types";
+import type { PageKey, User } from "../types";
 
 type SidebarProps = {
+  user: User;
   activePage: PageKey;
   onNavigate: (page: PageKey) => void;
+  onLogout: () => void;
 };
 
-const navItems: Array<{
+type NavItem = {
   key: PageKey;
   label: string;
   helper: string;
   icon: typeof LayoutDashboard;
-}> = [
-  {
-    key: "dashboard",
-    label: "Command",
-    helper: "Overview",
-    icon: LayoutDashboard,
-  },
-  {
-    key: "users",
-    label: "Users",
-    helper: "Guild roster",
-    icon: Users,
-  },
-  {
-    key: "projects",
-    label: "Projects",
-    helper: "Quest lines",
-    icon: KanbanSquare,
-  },
-  {
-    key: "tasks",
-    label: "Tasks",
-    helper: "Mission board",
-    icon: ScrollText,
-  },
+  adminOnly?: boolean;
+};
+
+export const navItems: NavItem[] = [
+  { key: "admin", label: "Command", helper: "Admin dashboard", icon: LayoutDashboard, adminOnly: true },
+  { key: "my", label: "My dashboard", helper: "Personal overview", icon: UserRound },
+  { key: "users", label: "Users", helper: "Guild roster", icon: Users, adminOnly: true },
+  { key: "projects", label: "Projects", helper: "Quest lines", icon: KanbanSquare },
+  { key: "tasks", label: "Tasks", helper: "Mission board", icon: ScrollText },
 ];
 
-export function Sidebar({ activePage, onNavigate }: SidebarProps) {
+export function pagesFor(user: User): NavItem[] {
+  return navItems.filter((item) => !item.adminOnly || user.role === "admin");
+}
+
+export function Sidebar({ user, activePage, onNavigate, onLogout }: SidebarProps) {
   return (
     <aside className="sidebar-panel">
       <div className="flex items-center gap-3 px-3 py-2">
@@ -61,7 +53,7 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
       </div>
 
       <nav className="mt-6 grid gap-2">
-        {navItems.map((item) => {
+        {pagesFor(user).map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.key;
 
@@ -70,6 +62,7 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
               key={item.key}
               type="button"
               className={`nav-item ${isActive ? "nav-item-active" : ""}`}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onNavigate(item.key)}
             >
               <Icon className="h-5 w-5 shrink-0" />
@@ -87,13 +80,23 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
       </nav>
 
       <div className="mt-auto rounded-lg border border-white/10 bg-white/[0.03] p-4">
-        <p className="text-xs uppercase text-relic">Current rank</p>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <p className="font-display text-4xl font-black text-white">A</p>
-          <p className="text-right text-xs leading-5 text-slate-400">
-            Active API sync
-            <span className="mt-1 block text-success">Online when backend runs</span>
-          </p>
+        <p className="text-xs uppercase text-relic">Signed in</p>
+        <p className="mt-2 truncate font-display text-lg font-bold text-white">{user.name}</p>
+        <p className="truncate text-xs text-slate-400">{user.email}</p>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span
+            className={`status-badge ${
+              user.role === "admin"
+                ? "border-relic/40 bg-relic/10 text-relic"
+                : "border-ether/40 bg-ether/10 text-ether"
+            }`}
+          >
+            {user.role === "admin" ? "Admin" : "Member"}
+          </span>
+          <button type="button" className="btn-secondary min-h-0 px-3 py-1.5 text-xs" onClick={onLogout}>
+            <LogOut className="h-3.5 w-3.5" />
+            Log out
+          </button>
         </div>
       </div>
     </aside>
