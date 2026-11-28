@@ -5,12 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+# Read-only by default; only the image publishing job asks for more.
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded pull-request runs, but never a run on main, so a
+  # publish that has started always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # A throwaway signing key for the test runs (not a secret; tokens issued in
+  # CI are never used anywhere else).
+  JWT_SECRET: ci-only-jwt-signing-key-not-used-outside-github-actions
 
 jobs:
   api-tests:
@@ -80,13 +88,15 @@ jobs:
           persist-credentials: false
       - name: Build and start PostgreSQL and the API
         run: docker compose up --build --detach --wait --wait-timeout 180
-      - name: Migrations applied, demo data loads and reads back
+      - name: Migrations are at head
         run: |
-          docker compose exec -T db psql -U taskflow -d taskflow -tAc "SELECT version_num FROM alembic_version" | grep -qx 0001
-          python3 scripts/seed_demo_data.py --api http://127.0.0.1:8000
-          todo=$(curl -fsS "http://127.0.0.1:8000/tasks?status=TODO&limit=1" | python3 -c "import json, sys; print(json.load(sys.stdin)['total'])")
-          echo "TODO tasks: $todo"
-          test "$todo" = "8"
+          version=$(docker compose exec -T db psql -U taskflow -d taskflow -tAc "SELECT version_num FROM alembic_version")
+          echo "alembic_version: $version"
+          test "$version" = "0003"
+      - name: Generate the demo dataset inside the API container
+        run: docker compose exec -T api python scripts/generate_demo_data.py --skip-migrations
+      - name: Log in as admin and member and check report values
+        run: python3 scripts/smoke_check.py --api http://127.0.0.1:8000
       - name: Show container logs
         if: failure()
         run: docker compose logs
@@ -95,7 +105,7 @@ jobs:
         run: docker compose down -v
 
   frontend-build:
-    name: Front-end type check and build
+    name: Front-end tests, type check and build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -108,5 +118,84 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Unit tests (Vitest)
+        run: npm test
       - name: Type check and build
         run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # Delivery: only on pushes to main, and only after every CI job has passed.
+  # ---------------------------------------------------------------------------
+
+  publish-image:
+    name: Publish API image to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [api-tests, api-tests-postgres, compose-smoke, frontend-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/taskflow-nexus-api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compute tags
+        id: tags
+        run: |
+          short="${GITHUB_SHA::7}"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "list=${IMAGE}:sha-${short},${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=taskflow-nexus-api
+            org.opencontainers.image.description=TaskFlow Nexus API (FastAPI, SQLAlchemy, Alembic)
+      - name: Summary
+        run: |
+          {
+            echo "### API image published"
+            echo "- \`${IMAGE}:sha-${{ steps.tags.outputs.short }}\`"
+            echo "- \`${IMAGE}:latest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  frontend-artifact:
+    name: Build front end and upload dist/
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [api-tests, api-tests-postgres, compose-smoke, frontend-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Production build
+        run: npm run build
+      - name: Upload dist/
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: taskflow-web-dist-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
