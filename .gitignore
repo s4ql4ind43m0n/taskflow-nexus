@@ -8,3 +8,4 @@ dist/
 .env.local
 *.tsbuildinfo
 taskflow.db
+.pytest_cache/
