@@ -1,11 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import engine
-from app import models
 from app.routers import users, projects, tasks
 
-models.Base.metadata.create_all(bind=engine)
+# Tables are created and changed by Alembic migrations (migrations/), not here:
+# run `alembic upgrade head` before starting the API.
 
 app = FastAPI(
     title="Task Manager API",

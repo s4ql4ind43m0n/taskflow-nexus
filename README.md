@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/s4ql4ind43m0n/taskflow-nexus/actions/workflows/ci.yml/badge.svg)](https://github.com/s4ql4ind43m0n/taskflow-nexus/actions/workflows/ci.yml)
 
-A full-stack task and project manager: a **FastAPI** REST API over **SQLAlchemy 2** and **SQLite**, with a **React 19 + TypeScript** dashboard built with Vite and Tailwind CSS.
+A full-stack task and project manager: a **FastAPI** REST API over **SQLAlchemy 2** with **Alembic** migrations, running on **SQLite** by default or **PostgreSQL** (Docker Compose included), with a **React 19 + TypeScript** dashboard built with Vite and Tailwind CSS.
 
 **Stage:** functional demonstration. It runs locally end to end and has an automated API test suite. It has no authentication and is not deployed anywhere.
 
@@ -15,6 +15,8 @@ A full-stack task and project manager: a **FastAPI** REST API over **SQLAlchemy 
 - [Data model](#data-model)
 - [API reference](#api-reference)
 - [Getting started](#getting-started)
+- [Running with PostgreSQL](#running-with-postgresql)
+- [Database migrations](#database-migrations)
 - [Configuration](#configuration)
 - [Testing](#testing)
 - [Project structure](#project-structure)
@@ -76,13 +78,15 @@ flowchart TB
         CRUD --> Models["SQLAlchemy 2 models · models.py"]
     end
 
-    DB[("SQLite · DATABASE_URL · default ./taskflow.db")]
+    DB[("SQLite (default ./taskflow.db) or PostgreSQL · DATABASE_URL")]
+    Mig["Alembic migrations · migrations/versions"]
+    Mig -. "alembic upgrade head" .-> DB
 
     Client -- "JSON over HTTP · VITE_API_BASE_URL" --> CORS
     Models --> DB
 ```
 
-Request path: a router receives the request, Pydantic validates the body and query parameters, the router calls a function in `crud.py` with a database session from the `get_db` dependency, and `crud.py` raises `NotFoundError` or `ConflictError`, which the router turns into an `HTTPException` with the matching status code. Tables are created on start-up with `Base.metadata.create_all`.
+Request path: a router receives the request, Pydantic validates the body and query parameters, the router calls a function in `crud.py` with a database session from the `get_db` dependency, and `crud.py` raises `NotFoundError` or `ConflictError`, which the router turns into an `HTTPException` with the matching status code. Tables are created and changed only by Alembic migrations ([Database migrations](#database-migrations)); the API never creates tables itself.
 
 ## Data model
 
@@ -195,10 +199,11 @@ Requirements: Python 3.12 or newer, Node.js 20 or newer. All commands run from t
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+alembic upgrade head            # creates or updates taskflow.db
 uvicorn app.main:app --reload
 ```
 
-The API listens on `http://127.0.0.1:8000`; Swagger UI is at `http://127.0.0.1:8000/docs`. A `taskflow.db` SQLite file is created in the repository root on first start.
+The API listens on `http://127.0.0.1:8000`; Swagger UI is at `http://127.0.0.1:8000/docs`. `alembic upgrade head` creates the SQLite file `taskflow.db` in the repository root; run it again whenever a new migration arrives.
 
 **2. Dashboard** (second terminal)
 
@@ -217,14 +222,49 @@ python scripts/seed_demo_data.py            # or --api http://127.0.0.1:8010
 
 It creates 4 fictional users, 5 projects and 17 tasks through the API, using only the Python standard library.
 
+## Running with PostgreSQL
+
+[`docker-compose.yml`](docker-compose.yml) starts PostgreSQL 17 and the API. The API container applies the migrations before it starts serving.
+
+```bash
+docker compose up --build       # API on http://127.0.0.1:8000, Postgres on 127.0.0.1:5432
+python scripts/seed_demo_data.py  # optional demo data
+npm run dev                     # dashboard, unchanged
+docker compose down -v          # stop and delete the database volume
+```
+
+The Postgres container also creates an empty `taskflow_test` database for the test suite:
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://taskflow:taskflow@127.0.0.1:5432/taskflow_test pytest
+```
+
+Without Docker, point `DATABASE_URL` at any PostgreSQL database (`postgresql+psycopg://user:password@host:5432/dbname`), run `alembic upgrade head`, then start `uvicorn` as above. The driver is psycopg 3, already in `requirements.txt`.
+
+## Database migrations
+
+Schema changes go through [Alembic](https://alembic.sqlalchemy.org/) ([`migrations/`](migrations/)). It uses the same `DATABASE_URL` as the API.
+
+| Task | Command |
+| --- | --- |
+| Apply all migrations | `alembic upgrade head` |
+| Create a migration after changing `app/models.py` | `alembic revision --autogenerate -m "describe the change"`, then review the generated file |
+| Undo the last migration | `alembic downgrade -1` |
+| Show the SQL instead of running it | `alembic upgrade head --sql` |
+| Adopt a `taskflow.db` created before migrations existed | `alembic stamp 0001` (its schema is identical to revision `0001`; a test checks this) |
+
+Revision `0001` creates the three tables, their indexes and foreign keys. SQLite migrations run in batch mode, so later revisions can alter columns that SQLite cannot change in place.
+
 ## Configuration
 
 Copy [`.env.example`](.env.example) to `.env` and adjust.
 
 | Variable | Read by | Default | Notes |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | API (`app/database.py`) | `sqlite:///./taskflow.db` | Any SQLAlchemy URL. Only SQLite is tested; other databases also need their driver installed. The API reads the process environment and does not load `.env` itself: run `set -a; source .env; set +a` first, or prefix the command (`DATABASE_URL=sqlite:///./dev.db uvicorn app.main:app`). A bare in-memory URL (`sqlite://`) does not work for the server, because each pooled connection would get its own empty database; the tests use an in-memory database with a single shared connection instead. |
+| `DATABASE_URL` | API (`app/database.py`) and Alembic | `sqlite:///./taskflow.db` | SQLite and PostgreSQL (`postgresql+psycopg://…`) are both tested. The API reads the process environment and does not load `.env` itself: run `set -a; source .env; set +a` first, or prefix the command (`DATABASE_URL=sqlite:///./dev.db uvicorn app.main:app`). A bare in-memory URL (`sqlite://`) does not work for the server, because each pooled connection would get its own empty database; the tests use an in-memory database with a single shared connection instead. |
 | `VITE_API_BASE_URL` | Dashboard (`src/api/client.ts`) | `http://127.0.0.1:8000` | Vite loads it from `.env` automatically. |
+| `TEST_DATABASE_URL` | Tests (`tests/conftest.py`) | unset (in-memory SQLite) | A PostgreSQL URL runs the suite against PostgreSQL. The database name must end in `_test`, because the tests drop and recreate its tables. |
+| `POSTGRES_PASSWORD` | `docker-compose.yml` | `taskflow` | Local development only. |
 
 The CORS allow-list in `app/main.py` covers the Vite dev server on ports 5173 and 5174 (`localhost` and `127.0.0.1`). Serving the dashboard from anywhere else needs that list changed.
 
@@ -235,7 +275,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
 
-The suite (48 tests in [`tests/`](tests/)) uses FastAPI's `TestClient`. Each test gets a fresh in-memory SQLite database: [`tests/conftest.py`](tests/conftest.py) overrides the `get_db` dependency with a session on a per-test engine, so tests never share rows and never touch `taskflow.db`.
+The suite (53 tests in [`tests/`](tests/)) uses FastAPI's `TestClient` and overrides the `get_db` dependency, so it never touches `taskflow.db`. It runs in two modes:
+
+- **Default:** each test gets a fresh in-memory SQLite database, and the one PostgreSQL-only test is skipped (52 run).
+- **PostgreSQL:** with `TEST_DATABASE_URL` set, the Alembic migrations build the schema once per session, every table is truncated after each test, and all 53 run.
 
 | File | Covers |
 | --- | --- |
@@ -243,14 +286,15 @@ The suite (48 tests in [`tests/`](tests/)) uses FastAPI's `TestClient`. Each tes
 | `test_users.py` | Create, duplicate email (409), validation (422), pagination bounds, get, partial update, email conflict on update, delete cascading to projects and tasks, 404s |
 | `test_projects.py` | Create for existing and missing users, validation, filter by user, update, reassign owner, delete cascading to tasks, 404s |
 | `test_tasks.py` | Defaults, explicit fields, enum validation, combined filters, partial update, moving between projects, status and priority `PATCH`, soft delete hidden from every endpoint while the row is kept, 404 on all five task routes |
+| `test_migrations.py` | One migration head; upgrade, downgrade and re-upgrade on SQLite; no drift between migrations and models (SQLite and PostgreSQL); a pre-migration `create_all` database can be adopted with `stamp`; PostgreSQL DDL renders offline |
 
-[GitHub Actions](.github/workflows/ci.yml) runs two jobs on every push to `main` and every pull request: the pytest suite on Python 3.12, and a front-end type check and production build (`tsc -b && vite build`) on Node.js 22. Actions are pinned to full commit SHAs and the workflow token is read-only.
+[GitHub Actions](.github/workflows/ci.yml) runs four jobs on every push to `main` and every pull request: the pytest suite on SQLite; the same suite against a PostgreSQL 17 service container; a Docker Compose smoke test (build the image, start the stack, check that the migration was applied, load the demo data and read it back); and a front-end type check and production build (`tsc -b && vite build`) on Node.js 22. Actions are pinned to full commit SHAs and the workflow token is read-only.
 
 ## Project structure
 
 ```text
 app/
-  main.py            FastAPI app, CORS, router registration, table creation
+  main.py            FastAPI app, CORS, router registration
   database.py        Engine and session factory, DATABASE_URL, get_db dependency
   models.py          SQLAlchemy models: User, Project, Task
   schemas.py         Pydantic request/response models and enums
@@ -261,9 +305,14 @@ src/
   pages/             Dashboard, Users, Projects, Tasks
   components/        Sidebar, StatCard, TaskCard, Modal, Toast
   types/index.ts     TypeScript types mirroring the API schemas
+migrations/          Alembic environment and revisions (versions/0001_initial_schema.py)
+alembic.ini          Alembic configuration (URL comes from DATABASE_URL)
 tests/               pytest suite and fixtures
 scripts/             seed_demo_data.py (fictional demo data through the API)
 docs/screenshots/    README screenshots
+Dockerfile           API image: install, migrate, serve
+docker-compose.yml   PostgreSQL 17 + API for local development
+docker/postgres-init/ creates the taskflow_test database on first start
 .github/workflows/   CI
 ```
 
@@ -276,16 +325,18 @@ docs/screenshots/    README screenshots
 - **Soft delete for tasks only.** Deleted tasks stay in the table with `is_deleted = true` so they can be audited or restored later; every task query filters them out.
 - **Paginated list envelope.** `items`, `total`, `skip` and `limit` let the client show counts without a second request; the dashboard reads per-status totals with `limit=1`.
 - **Configuration through the environment.** `DATABASE_URL` lets tests, CI and local runs use different databases without code changes.
+- **Migrations are the only way the schema changes.** The API no longer calls `create_all` on start-up; Alembic revisions are reviewed code, run the same way on SQLite and PostgreSQL, and a test fails if the models and migrations drift apart.
+- **The same code on SQLite and PostgreSQL.** Only the connection arguments differ (`check_same_thread` for SQLite); the full test suite runs on both in CI.
+- **A guard on the test database.** PostgreSQL test mode refuses any database whose name does not end in `_test`, so a mistyped URL cannot wipe real data.
 
 ## Known limitations
 
 - **No authentication or authorisation.** Every endpoint is open; any caller can read or change any user's data.
-- **No migrations.** Tables are created with `create_all` at start-up, so schema changes to an existing `taskflow.db` need the file deleted or a manual migration.
 - **Email is checked for length only** (3 to 255 characters), not format.
 - **Deletes are inconsistent by design today:** deleting a task is soft, but deleting a user or project hard-deletes its tasks, including already soft-deleted ones.
 - **`due_date` is free text,** not a date type, so it cannot be sorted or validated as a date.
 - **No `updated_at` column** and no audit history.
-- **Only SQLite is exercised.** `DATABASE_URL` accepts other databases, but none are tested.
+- **Docker Compose runs the API and database only;** the dashboard still runs with `npm run dev`. The Compose credentials are local-development defaults.
 - **The dashboard loads at most 100 records per list** and has no paging controls; it also has no screens for editing a user or project, or a task's title and description (the API supports both).
 - **The front end has no automated tests**; CI checks that it type-checks and builds.
 - **The CORS allow-list is hard-coded** to the Vite dev ports.
@@ -294,8 +345,8 @@ docs/screenshots/    README screenshots
 
 - [x] API tests with an isolated database, and CI for the API and front-end build (November 2026)
 - [x] Configurable database URL (November 2026)
-- [ ] Alembic migrations replacing `create_all`
-- [ ] PostgreSQL option with Docker Compose, with the test suite run against it in CI
+- [x] Alembic migrations replacing `create_all` (November 2026)
+- [x] PostgreSQL option with Docker Compose, with the test suite run against it in CI (November 2026)
 - [ ] Authentication (token-based) and per-user data access
 - [ ] Email format validation, a real date type for `due_date`, and `updated_at` timestamps
 - [ ] Edit screens and paging controls in the dashboard; component tests with Vitest
@@ -303,6 +354,7 @@ docs/screenshots/    README screenshots
 
 ## Changelog
 
+- **November 2026** · Added Alembic migrations (revision `0001`), PostgreSQL support through psycopg 3, a Dockerfile and Docker Compose stack, a PostgreSQL test mode, migration tests, and CI jobs for PostgreSQL and Compose. The API no longer creates tables on start-up: run `alembic upgrade head` (or `alembic stamp 0001` for an existing `taskflow.db`).
 - **November 2026** · Added screenshots, a demo-data seed script, and the header now shows the configured API URL instead of a fixed `http://127.0.0.1:8000`.
 - **November 2026** · Added the pytest suite, GitHub Actions CI, the `DATABASE_URL` setting with `.env.example`, and this README (replacing the earlier README and `PROJECT_OVERVIEW.md`).
 - **July 2026** · Initial API and dashboard.
