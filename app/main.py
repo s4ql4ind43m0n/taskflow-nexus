@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, projects, tasks, users
+from app.routers import auth, projects, reports, tasks, users
 
 # Tables are created and changed by Alembic migrations (migrations/), not here:
 # run `alembic upgrade head` before starting the API.
@@ -12,7 +12,7 @@ app = FastAPI(
     title="Task Manager API",
     description=(
         "A REST API for managing users, projects and tasks, with JWT authentication, "
-        "role-based access (admin, member), and a task event history."
+        "role-based access (admin, member), a task event history and dashboard reports."
     ),
     version="2.0.0",
 )
@@ -48,3 +48,4 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(projects.router)
 app.include_router(tasks.router)
+app.include_router(reports.router)
